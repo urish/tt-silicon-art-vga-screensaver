@@ -6,11 +6,11 @@
 
 `default_nettype none
 
-parameter LOGO_SIZE = 64;  // Size of the logo in pixels
+parameter LOGO_SIZE = 128;  // Size of the logo in pixels
 parameter DISPLAY_WIDTH = 640;  // VGA display width
 parameter DISPLAY_HEIGHT = 480;  // VGA display height
 
-module tt_um_rom_vga_screensaver (
+module tt_um_silicon_art_vga_screensaver (
     input  wire [7:0] ui_in,    // Dedicated inputs
     output wire [7:0] uo_out,   // Dedicated outputs
     input  wire [7:0] uio_in,   // IOs: Input path
@@ -33,7 +33,7 @@ module tt_um_rom_vga_screensaver (
 
   // Configuration
   wire cfg_tile = ui_in[0];
-  wire cfg_double = ui_in[1];
+  wire cfg_solid_color = ui_in[1];
 
   // Tiny VGA Pmod
   assign uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
@@ -65,7 +65,7 @@ module tt_um_rom_vga_screensaver (
   assign uio_oe  = 0;
 
   // Suppress unused signals warning
-  wire _unused_ok = &{ena, ui_in[7:1], uio_in};
+  wire _unused_ok = &{ena, ui_in[7:2], uio_in};
 
   reg [9:0] prev_y;
 
@@ -84,19 +84,31 @@ module tt_um_rom_vga_screensaver (
   reg dir_x;
   reg dir_y;
   reg manual_mode;
+  reg [2:0] color_index;
 
-  wire [9:0] x = (pix_x - logo_left) >> cfg_double;
-  wire [9:0] y = (pix_y - logo_top) >> cfg_double;
-  wire logo_pixels = cfg_tile || (x[9:6] == 0 && y[9:6] == 0);
+  wire [9:0] x = pix_x - logo_left;
+  wire [9:0] y = pix_y - logo_top;
+  wire logo_pixels = cfg_tile || (x[9:7] == 0 && y[9:7] == 0);
 
-  // Bitmap ROM:
+  // ~x[6:0] inverts X to undo the 180-deg rotation applied to the stored
+  // data (macro placed at orientation "S"). y[6:4] then selects one of
+  // the 8 bitline groups packed into each ROM byte.
   wire [7:0] rom_data;
   rom_vga_logo bitmap_rom (
-      .addr({y[5:0], x[5:0]}),
+      .addr({~x[6:0], y[3:0], 1'b0}),
       .q   (rom_data)
   );
+  wire pixel = rom_data[y[6:4]];
 
-  // RGB output logic
+  // Foreground color: solid palette entry (cycles per bounce) or position-based gradient
+  wire [5:0] palette_color;
+  palette palette_inst (
+      .color_index(color_index),
+      .rrggbb(palette_color)
+  );
+  wire [5:0] gradient_color = {1'b1, y[6:2] - x[6:2] + logo_left[6:2]};
+  wire [5:0] color = cfg_solid_color ? palette_color : gradient_color;
+
   always @(posedge clk) begin
     if (~rst_n) begin
       R <= 0;
@@ -106,10 +118,10 @@ module tt_um_rom_vga_screensaver (
       R <= 0;
       G <= 0;
       B <= 0;
-      if (video_active && logo_pixels) begin
-        R <= rom_data[5:4];
-        G <= rom_data[3:2];
-        B <= rom_data[1:0];
+      if (video_active && logo_pixels && pixel) begin
+        R <= color[5:4];
+        G <= color[3:2];
+        B <= color[1:0];
       end
     end
   end
@@ -124,6 +136,7 @@ module tt_um_rom_vga_screensaver (
       prev_y <= 0;
       gamepad_start_prev <= 0;
       manual_mode <= 0;
+      color_index <= 0;
     end else begin
       // Bouncing logic
       prev_y <= pix_y;
@@ -146,13 +159,13 @@ module tt_um_rom_vga_screensaver (
     if (gamepad_left && logo_left > 0) begin
       logo_left <= logo_left - 1;
     end
-    if (gamepad_right && logo_left + 1 < DISPLAY_WIDTH - (LOGO_SIZE << cfg_double)) begin
+    if (gamepad_right && logo_left + 1 < DISPLAY_WIDTH - LOGO_SIZE) begin
       logo_left <= logo_left + 1;
     end
     if (gamepad_up && logo_top > 0) begin
       logo_top <= logo_top - 1;
     end
-    if (gamepad_down && logo_top + 1 < DISPLAY_HEIGHT - (LOGO_SIZE << cfg_double)) begin
+    if (gamepad_down && logo_top + 1 < DISPLAY_HEIGHT - LOGO_SIZE) begin
       logo_top <= logo_top + 1;
     end
   endtask
@@ -176,18 +189,20 @@ module tt_um_rom_vga_screensaver (
 
     if (logo_left - 1 == 0 && !dir_x) begin
       dir_x <= 1;
+      color_index <= color_index + 1;
     end
-    if (logo_left + 1 == DISPLAY_WIDTH - (LOGO_SIZE << cfg_double) && dir_x) begin
+    if (logo_left + 1 == DISPLAY_WIDTH - LOGO_SIZE && dir_x) begin
       dir_x <= 0;
+      color_index <= color_index + 1;
     end
     if (logo_top - 1 == 0 && !dir_y) begin
       dir_y <= 1;
+      color_index <= color_index + 1;
     end
-    if (logo_top + 1 == DISPLAY_HEIGHT - (LOGO_SIZE << cfg_double) && dir_y) begin
+    if (logo_top + 1 == DISPLAY_HEIGHT - LOGO_SIZE && dir_y) begin
       dir_y <= 0;
+      color_index <= color_index + 1;
     end
   endtask
-
-  wire  _unused = &{rom_data[7:6]};
 
 endmodule

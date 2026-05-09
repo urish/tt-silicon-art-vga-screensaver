@@ -6,7 +6,7 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = tt_um_rom_vga_screensaver.v gamepad_pmod.v vga_sync_generator.v rom_vga_logo.v
+PROJECT_SOURCES = tt_um_silicon_art_vga_screensaver.v gamepad_pmod.v vga_sync_generator.v rom_vga_logo.v palette.v
 
 ifneq ($(GATES),yes)
 

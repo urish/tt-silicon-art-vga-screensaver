@@ -111,13 +111,13 @@ async def test_project(dut):
     frame = await capture_frame(1)
     frame.save(f"output/frame1.png")
 
-    # Second frame: tiled logo
+    # Third frame: tiled logo
     dut.ui_in.value = 1  # tile
     frame = await capture_frame(2)
     frame.save(f"output/frame2.png")
 
-    # Third frame: double size logo
-    dut.ui_in.value = 2  # double
+    # Fourth frame: solid color mode (bouncing, palette colors)
+    dut.ui_in.value = 2  # solid_color
     frame = await capture_frame(3)
     frame.save(f"output/frame3.png")
 
